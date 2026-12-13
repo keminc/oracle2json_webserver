@@ -13,7 +13,7 @@ db_connections:
     user: "db_user"
     dsn: "oracle.my.com/DWH2"
 
-status1:
+status:
   sql: "SELECT 'db test is ok' as result FROM dual"
   connection: "DWH"
   cache_timeout_s: 5

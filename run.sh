@@ -195,7 +195,24 @@ function fstop() {
   refresh_runtime_state
 	if [[ -n "$service_pid" ]]; then
 	  log "Service: stopping process $service_name..."
-	  kill "$service_pid" >/dev/null && log "Service: process stopped." && service_name="" || log "ERROR: failed to stop service process."
+	  kill "$service_pid" >/dev/null 2>&1
+	  # Wait for a graceful exit, then force-kill a hung process
+	  local waited=0
+	  while kill -0 "$service_pid" 2>/dev/null && [[ $waited -lt 10 ]]; do
+	    sleep 1
+	    waited=$((waited + 1))
+	  done
+	  if kill -0 "$service_pid" 2>/dev/null; then
+	    log "WARNING: process $service_pid did not exit in ${waited}s, sending SIGKILL..."
+	    kill -9 "$service_pid" >/dev/null 2>&1
+	    sleep 1
+	  fi
+	  if kill -0 "$service_pid" 2>/dev/null; then
+	    log "ERROR: failed to stop service process."
+	  else
+	    log "Service: process stopped."
+	    service_name=""
+	  fi
 	else
 	  log "Service: no running process found."
 	fi

@@ -54,7 +54,7 @@ export DB_ALIAS_2_token="$(echo -n 'пароль' | base64)"
 <tr><th>Параметр</th><th>Описание</th><th>Пример</th></tr>
 <tr><td><code>filter</code></td><td>Фильтр по полю. Формат: <code>поле:оператор:значение</code><br>Используйте <code>*</code> вместо имени поля для поиска по всем полям</td><td><code>?filter=country:eq:IND</code><br><code>?filter=*:contains:error</code></td></tr>
 <tr><td><code>fields</code></td><td>Вернуть только указанные поля (через запятую)</td><td><code>?fields=name,status</code></td></tr>
-<tr><td><code>sort</code></td><td>Сортировка: <code>поле</code> или <code>-поле</code> (desc)</td><td><code>?sort=-amount</code></td></tr>
+<tr><td><code>sort</code></td><td>Сортировка: <code>поле</code> (по возрастанию) или <code>поле:desc</code> (по убыванию)</td><td><code>?sort=amount:desc</code></td></tr>
 <tr><td><code>limit</code></td><td>Ограничить кол-во записей</td><td><code>?limit=10</code></td></tr>
 <tr><td><code>from</code> / <code>to</code></td><td>Фильтр по времени (epoch ms или ISO)</td><td><code>?from=1700000000000&amp;to=1700100000000</code></td></tr>
 <tr><td><code>time_field</code></td><td>Указать поле даты (авто-определяется если не задано)</td><td><code>?time_field=created_at</code></td></tr>
@@ -68,12 +68,13 @@ export DB_ALIAS_2_token="$(echo -n 'пароль' | base64)"
 <tr><td><code>contains</code></td><td>Содержит подстроку</td></tr>
 <tr><td><code>gt</code> / <code>lt</code></td><td>Больше / меньше</td></tr>
 <tr><td><code>gte</code> / <code>lte</code></td><td>Больше-равно / меньше-равно</td></tr>
+<tr><td><code>in</code></td><td>Совпадает с одним из значений списка через запятую: <code>country:in:IND,ARM</code></td></tr>
 </table>
 
 <h2>Примеры запросов</h2>
 <pre>
 GET /get-balances
-GET /get-balances?fields=WALLET,BALANCE&amp;sort=-BALANCE&amp;limit=5
+GET /get-balances?fields=WALLET,BALANCE&amp;sort=BALANCE:desc&amp;limit=5
 GET /all-transfers?filter=status:eq:success&amp;limit=100
 GET /all-transfers?from=1700000000000&amp;to=1700100000000
 GET /countries_enabled?filter=country:contains:Rus&amp;fields=country,cur_iso

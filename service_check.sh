@@ -1,40 +1,64 @@
 #!/bin/bash
 
+# Watchdog: polls /health and starts the service again if it does not answer.
+# Started by run.sh; uses the same application directory resolution.
+
+APP_DIR="${APP_DIR:-/opt/scripts/ora2json_webserv}"
+if [[ ! -d "$APP_DIR" ]]; then
+  APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+export APP_DIR
+
 function logcheck() {
-  max_log_size_m=4
-  cd /opt/scripts/ora2json_webserv/logs/
-  du -sm ./* | while read ln; do
-      fsize=`echo $ln | awk '{print $1}'`
-      fname=`echo $ln | awk '{print $2}'`
-      [[ ${fsize} -gt ${max_log_size_m} ]] && tail -100 ${fname} > tmp.log && mv tmp.log ${fname}
+  local max_log_size_m=4
+  local fsize fname
+  for fname in "$APP_DIR"/logs/*.log; do
+    [[ -f "$fname" ]] || continue
+    fsize=$(du -sm "$fname" | awk '{print $1}')
+    if [[ ${fsize} -gt ${max_log_size_m} ]]; then
+      tail -100 "$fname" > "$fname.tmp" && mv "$fname.tmp" "$fname"
+    fi
   done
 }
 
+# Prints "<port> <use_ssl>" from the server section of config/sql.lib.yml
+function read_server_config() {
+  python3 -c "
+import yaml
+with open('config/sql.lib.yml') as f:
+    server = (yaml.safe_load(f) or {}).get('server') or {}
+print(server.get('http_server_port', 443), str(server.get('use_ssl', True)).lower())
+" 2>/dev/null
+}
 
+
+cd "$APP_DIR" || exit 1
 
 while : ; do
-	sleep 5
-	logcheck
-  cd /opt/scripts/ora2json_webserv/
-	config_port=`cat config/config.py | grep http_server_port | cut -d' ' -f3`
-	use_ssl=`cat config/config.py | grep '^use_ssl' | cut -d'=' -f2 | tr -d ' '`
-	if [[ "$use_ssl" == "True" ]]; then
-	  health_url="https://127.0.0.1:${config_port}/health"
-	  curl_opts="-ksf"
-	else
-	  health_url="http://127.0.0.1:${config_port}/health"
-	  curl_opts="-sf"
-	fi
-	#service_name=`netstat -apn | egrep "tcp.*:${config_port}.*0.0.0.0.*LISTEN.*python" | awk '{print $7}'`
-	#service_pid=`echo $service_name | cut -d'/' -f1`
+  sleep 5
+  logcheck
 
-	curl ${curl_opts} "${health_url}" 2>&1 | grep '"status": "ok"' >/dev/null
-	web_srv_avaible=$?
+  read -r config_port use_ssl < <(read_server_config)
+  config_port="${config_port:-443}"
+  use_ssl="${use_ssl:-true}"
 
-	#if [[ ${#service_name} -eq 0 ]] || [[ ${web_srv_avaible} -eq 0 ]] ; then
-	if [[ ${web_srv_avaible} -ne 0 ]] ; then
-	  bash run.sh start &
-	  exit 0
-	fi
-	
+  if [[ "$use_ssl" == "true" ]]; then
+    health_url="https://127.0.0.1:${config_port}/health"
+    curl_opts="-ksf"
+  else
+    health_url="http://127.0.0.1:${config_port}/health"
+    curl_opts="-sf"
+  fi
+
+  curl ${curl_opts} --max-time 15 "${health_url}" 2>/dev/null | grep '"status": "ok"' >/dev/null
+  web_srv_available=$?
+
+  if [[ ${web_srv_available} -ne 0 ]] ; then
+    # "run.sh stop" kills this watchdog too, so the recovery runs in a separate
+    # process that outlives it; "run.sh start" then launches a fresh watchdog.
+    # run.sh writes to logs/server.log itself, so its output is not duplicated here.
+    nohup bash -c 'bash run.sh stop; bash run.sh start' >/dev/null 2>&1 &
+    exit 0
+  fi
+
 done
